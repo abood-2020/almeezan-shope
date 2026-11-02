@@ -105,6 +105,9 @@ class Product(models.Model):
     name_en = models.CharField(max_length=200)
     code = models.CharField(max_length=64, unique=True)
     factory_code = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    factory_name = models.CharField(max_length=200, blank=True, default="")
+    factory_phone = models.CharField(max_length=64, blank=True, default="")
+    factory_address = models.TextField(blank=True, default="")
     base_price_ils = models.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -270,11 +273,14 @@ class ProductOption(models.Model):
 class Currency(models.Model):
     code = models.CharField(max_length=3, primary_key=True, validators=[CURRENCY_CODE_VALIDATOR])
     name = models.CharField(max_length=80)
+    name_ar = models.CharField(max_length=80, blank=True, default="")
+    name_en = models.CharField(max_length=80, blank=True, default="")
     symbol = models.CharField(max_length=8)
     decimal_places = models.PositiveSmallIntegerField(
         default=2,
         validators=[MinValueValidator(0), MaxValueValidator(2)],
     )
+    is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["code"]
@@ -282,6 +288,12 @@ class Currency(models.Model):
 
     def save(self, *args, **kwargs):
         self.code = (self.code or "").upper()
+        if not self.name:
+            self.name = self.name_en or self.name_ar or self.code
+        if not self.name_en and self.name:
+            self.name_en = self.name
+        if not self.name_ar and self.name:
+            self.name_ar = self.name
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -449,12 +461,15 @@ class ExchangeRate(models.Model):
     source = models.ForeignKey(Currency, on_delete=models.PROTECT, related_name="rates_from")
     target = models.ForeignKey(Currency, on_delete=models.PROTECT, related_name="rates_to")
     rate = models.DecimalField(max_digits=18, decimal_places=8)
+    mode = models.CharField(max_length=16, default="auto", choices=[("auto", "Auto"), ("manual", "Manual")])
+    manual_rate = models.DecimalField(max_digits=18, decimal_places=8, null=True, blank=True)
     is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["source_id", "target_id"]
+        ordering = ["sort_order", "id"]
         constraints = [
             models.UniqueConstraint(fields=["source", "target"], name="unique_directed_exchange_rate"),
             models.CheckConstraint(check=models.Q(rate__gt=0), name="exchange_rate_positive"),

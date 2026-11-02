@@ -11,6 +11,9 @@ export type ApiProduct = {
   name_en: string;
   code: string;
   factory_code?: string;
+  factory_name?: string;
+  factory_phone?: string;
+  factory_address?: string;
   category_id: number;
   unit_ar: string;
   unit_en: string;
@@ -76,10 +79,10 @@ export type ApiPriceList = {
   product_rules?: {id: number; product_id: number; discount_percent: string; is_active: boolean}[];
   quotes?: {product_id: number; base_price: string | null; base_currency: string; exchange_rate?: string | null; discount_percent: string | null; rule_source: string; category_id: number | null; calculated_price?: string | null; overridden?: boolean; price: string | null; currency_code: string; available: boolean; error: string}[];
 };
-export type ApiCurrency = {code: string; name: string; symbol: string};
+export type ApiCurrency = {code: string; name: string; name_ar?: string; name_en?: string; symbol: string; is_active?: boolean};
 export type UiCategory = {id?: number; ar: string; en: string; img?: string; parentId?: number | null; level?: number};
 export type UiTrader = {id: string; ar: string; en: string; username: string; email: string; phone: string; country: string; city: string; list: string; active: boolean; admin: boolean; discounts: {category_id: number; discount_percent: string}[]};
-export type UiCurrency = {id: string; name: string; symbol: string};
+export type UiCurrency = {id: string; name: string; name_ar?: string; name_en?: string; symbol: string; active?: boolean};
 export type UiInvoice = {id: string; date: string; merchant: string; amount: number; url: string; name: string};
 
 const ALL_CATEGORY: UiCategory = {ar: "جميع المنتجات", en: "All products"};
@@ -117,6 +120,9 @@ export function productFromApi(row: ApiProduct, categories: UiCategory[], useBas
     en: row.name_en,
     code: row.code,
     factory_code: row.factory_code || "",
+    factory_name: row.factory_name || "",
+    factory_phone: row.factory_phone || "",
+    factory_address: row.factory_address || "",
     cat: categoryIndex > 0 ? categoryIndex : 1,
     price: source == null || source === "" ? Number.NaN : Number(source),
     sellingPrice: row.price == null || row.price === "" ? Number.NaN : Number(row.price),
@@ -240,7 +246,14 @@ export function invoiceFromApi(row: ApiInvoice): UiInvoice {
 }
 
 export function currencyFromApi(row: ApiCurrency): UiCurrency {
-  return {id: row.code, name: row.name, symbol: row.symbol};
+  return {
+    id: row.code,
+    name: row.name,
+    name_ar: row.name_ar || row.name,
+    name_en: row.name_en || row.name,
+    symbol: row.symbol,
+    active: row.is_active !== false,
+  };
 }
 
 export function productWriteBody(product: Product, categoryId: number) {
@@ -251,6 +264,9 @@ export function productWriteBody(product: Product, categoryId: number) {
     name_en: product.en,
     code: product.code,
     factory_code: product.factory_code || "",
+    factory_name: product.factory_name || "",
+    factory_phone: product.factory_phone || "",
+    factory_address: product.factory_address || "",
     category_id: categoryId,
     original_price: original,
     original_currency: currency,

@@ -2,7 +2,6 @@ export type ImportLang = 'ar' | 'en';
 
 export const PRODUCT_TEMPLATE_FIELDS = [
   {key: 'Code', ar: 'كود المنتج', sample: ''},
-  {key: 'Factory_Code', ar: 'كود المصنع', sample: 'FCT-901'},
   {key: 'Name_AR', ar: 'اسم المنتج (عربي)', sample: 'منتج جديد'},
   {key: 'Name_EN', ar: 'اسم المنتج (إنجليزي)', sample: 'New product'},
   {key: 'Category_ID', ar: 'تصنيف المنتج', sample: ''},
@@ -14,6 +13,10 @@ export const PRODUCT_TEMPLATE_FIELDS = [
   {key: 'Available', ar: 'متاح', sample: 1},
   {key: 'Description_AR', ar: 'الوصف (عربي)', sample: 'وصف المنتج'},
   {key: 'Description_EN', ar: 'الوصف (إنجليزي)', sample: 'Product description'},
+  {key: 'Factory_Code', ar: 'كود المصنع', sample: 'FCT-901'},
+  {key: 'Factory_Name', ar: 'اسم المصنع', sample: 'مصنع الشرق'},
+  {key: 'Factory_Phone', ar: 'رقم التواصل للمصنع', sample: '+8613800138000'},
+  {key: 'Factory_Address', ar: 'عنوان المصنع', sample: 'Guangzhou, China'},
   {key: 'Product_Image', ar: 'صورة المنتج', sample: ''},
   {key: 'Additional_Image_1', ar: 'صورة إضافية 1', sample: ''},
   {key: 'Additional_Image_2', ar: 'صورة إضافية 2', sample: ''},
@@ -24,6 +27,16 @@ const LEGACY_HEADERS: Record<string, string> = {
   factory_code: 'Factory_Code',
   'factory code': 'Factory_Code',
   'كود المصنع': 'Factory_Code',
+  factory_name: 'Factory_Name',
+  'factory name': 'Factory_Name',
+  'اسم المصنع': 'Factory_Name',
+  factory_phone: 'Factory_Phone',
+  'factory phone': 'Factory_Phone',
+  'رقم التواصل للمصنع': 'Factory_Phone',
+  'هاتف المصنع': 'Factory_Phone',
+  factory_address: 'Factory_Address',
+  'factory address': 'Factory_Address',
+  'عنوان المصنع': 'Factory_Address',
   'product category': 'Category_ID',
   'product_category': 'Category_ID',
   'product_category': 'Category_ID',
@@ -151,7 +164,7 @@ export function inspectProductImport(matrix: unknown[][], existingCodes: Iterabl
     }
     indexByField.set(field, index);
   });
-  const optional = new Set(['Code', 'Factory_Code', 'Original_Currency', 'Original_Price', 'Base_Price_ILS', 'Product_Image', 'Additional_Image_1', 'Additional_Image_2', 'Additional_Image_3', 'Available']);
+  const optional = new Set(['Code', 'Factory_Code', 'Factory_Name', 'Factory_Phone', 'Factory_Address', 'Original_Currency', 'Original_Price', 'Base_Price_ILS', 'Product_Image', 'Additional_Image_1', 'Additional_Image_2', 'Additional_Image_3', 'Available']);
   for (const field of PRODUCT_TEMPLATE_FIELDS) {
     if (optional.has(field.key)) continue;
     if (!indexByField.has(field.key)) {

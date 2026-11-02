@@ -395,6 +395,9 @@ PRODUCT_FIELDS = (
     "name_en",
     "code",
     "factory_code",
+    "factory_name",
+    "factory_phone",
+    "factory_address",
     "category",
     "base_price_ils",
     "base_price_usd",
@@ -1079,24 +1082,39 @@ def save_product_rule(price_list, data, rule=None):
 def save_exchange_rate(data, rate=None):
     source = data.get("source", getattr(rate, "source", None))
     target = data.get("target", getattr(rate, "target", None))
+    mode = data.get("mode", getattr(rate, "mode", "auto"))
+    manual_rate = data.get("manual_rate", getattr(rate, "manual_rate", None))
+    rate_val = data.get("rate")
+    if mode == "manual" and manual_rate is not None:
+        rate_val = manual_rate
+    elif rate_val is None and rate is not None:
+        rate_val = rate.rate
     with transaction.atomic():
         if rate is None:
             existing = ExchangeRate.objects.filter(source=source, target=target).first()
             if existing is not None:
                 raise ValidationError({"target": ["An exchange rate for this currency pair already exists. Update it instead."]})
-            rate = ExchangeRate(source=source, target=target, rate=data["rate"])
+            rate = ExchangeRate(source=source, target=target, rate=rate_val, mode=mode, manual_rate=manual_rate)
         else:
             if "source" in data:
                 rate.source = data["source"]
             if "target" in data:
                 rate.target = data["target"]
-            if "rate" in data:
-                rate.rate = data["rate"]
+            if rate_val is not None:
+                rate.rate = rate_val
+            if "mode" in data:
+                rate.mode = mode
+            if "manual_rate" in data:
+                rate.manual_rate = manual_rate
+                if mode == "manual" and manual_rate is not None:
+                    rate.rate = manual_rate
             duplicate = ExchangeRate.objects.filter(source=rate.source, target=rate.target).exclude(pk=rate.pk)
             if duplicate.exists():
                 raise ValidationError({"target": ["An exchange rate for this currency pair already exists."]})
         if "is_active" in data:
             rate.is_active = data["is_active"]
+        if "sort_order" in data:
+            rate.sort_order = data["sort_order"]
         rate.full_clean()
         rate.save()
     return rate
@@ -1281,6 +1299,12 @@ def import_products(rows, lang="ar", category_map=None, embedded=None, update_ex
                     product.available = row["available"]
                     product.description_ar = row["description_ar"]
                     product.description_en = row["description_en"]
+                    if "factory_name" in row:
+                        product.factory_name = row["factory_name"]
+                    if "factory_phone" in row:
+                        product.factory_phone = row["factory_phone"]
+                    if "factory_address" in row:
+                        product.factory_address = row["factory_address"]
                     product.save()
                 else:
                     product = Product.objects.create(
@@ -1289,6 +1313,9 @@ def import_products(rows, lang="ar", category_map=None, embedded=None, update_ex
                         name_en=row["name_en"],
                         code=code,
                         factory_code=row.get("factory_code", ""),
+                        factory_name=row.get("factory_name", ""),
+                        factory_phone=row.get("factory_phone", ""),
+                        factory_address=row.get("factory_address", ""),
                         base_price_ils=row["base_price_ils"],
                         original_price=row["original_price"],
                         original_currency_id=row["original_currency_code"],
@@ -1330,6 +1357,13 @@ _IMPORT_LABELS = {
     "كود المنتج": "Code",
     "factory_code": "Factory_Code",
     "كود المصنع": "Factory_Code",
+    "factory_name": "Factory_Name",
+    "اسم المصنع": "Factory_Name",
+    "factory_phone": "Factory_Phone",
+    "رقم التواصل للمصنع": "Factory_Phone",
+    "هاتف المصنع": "Factory_Phone",
+    "factory_address": "Factory_Address",
+    "عنوان المصنع": "Factory_Address",
     "name_ar": "Name_AR",
     "اسم المنتج (عربي)": "Name_AR",
     "name_en": "Name_EN",
@@ -1586,6 +1620,9 @@ def _normalized_import_row(row, code):
     return {
         "code": code,
         "factory_code": str(_import_cell(row, "Factory_Code", "factory_code") or "").strip(),
+        "factory_name": str(_import_cell(row, "Factory_Name", "factory_name") or "").strip(),
+        "factory_phone": str(_import_cell(row, "Factory_Phone", "factory_phone") or "").strip(),
+        "factory_address": str(_import_cell(row, "Factory_Address", "factory_address") or "").strip(),
         "name_ar": str(_import_cell(row, "Name_AR", "name_ar")).strip(),
         "name_en": str(_import_cell(row, "Name_EN", "name_en")).strip(),
         "category_id": _import_int(_import_cell(row, "Category_ID", "category_id")),

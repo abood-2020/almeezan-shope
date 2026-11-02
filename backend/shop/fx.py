@@ -25,6 +25,8 @@ class FxError(Exception):
 
 
 def ensure_store_currencies():
+    from shop.models import ExchangeRate
+
     rows = (
         ("CNY", "Chinese Yuan Renminbi", "¥"),
         ("USD", "US Dollar", "$"),
@@ -35,6 +37,10 @@ def ensure_store_currencies():
             code=code,
             defaults={"name": name, "symbol": symbol, "decimal_places": 2},
         )
+    if not ExchangeRate.objects.filter(source_id="USD", target_id="CNY").exists():
+        ExchangeRate.objects.create(source_id="USD", target_id="CNY", rate=Decimal("7.00000000"), mode="auto", is_active=True)
+    if not ExchangeRate.objects.filter(source_id="USD", target_id="ILS").exists():
+        ExchangeRate.objects.create(source_id="USD", target_id="ILS", rate=Decimal("3.50000000"), mode="auto", is_active=True)
 
 
 def current_snapshot():
@@ -80,6 +86,14 @@ def checkout_allowed(status):
 def conversion_factor(rates, source, target):
     if source == target:
         return Decimal("1")
+    try:
+        from shop.models import ExchangeRate
+
+        manual = ExchangeRate.objects.filter(source_id=source, target_id=target, is_active=True, mode="manual").first()
+        if manual is not None and manual.rate and manual.rate > 0:
+            return manual.rate.quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+    except Exception:
+        pass
     if not rates or source not in rates or target not in rates:
         raise FxError("missing_exchange_rate")
     source_rate = rates[source]
@@ -186,6 +200,17 @@ def publish_rates(provider_date, rates, fetched_at=None):
             for code in STORE_CURRENCIES
         ])
         _upsert_observation(provider_date, rates, fetched_at)
+        try:
+            from shop.models import ExchangeRate
+
+            rates_with_usd = {"USD": Decimal("1"), **rates}
+            for pair in ExchangeRate.objects.filter(mode="auto"):
+                if pair.source_id in rates_with_usd and pair.target_id in rates_with_usd:
+                    cross = (rates_with_usd[pair.target_id] / rates_with_usd[pair.source_id]).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+                    pair.rate = cross
+                    pair.save(update_fields=["rate", "updated_at"])
+        except Exception:
+            pass
         log.info("exchange rates published provider_date=%s", provider_date.isoformat())
         return snapshot, True
 

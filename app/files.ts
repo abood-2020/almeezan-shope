@@ -51,7 +51,6 @@ export async function downloadAdminExcel(tab: string, rows: any[], lang: 'ar' | 
     sheet = label('المنتجات', 'Products');
     mapped = rows.map(row => ({
       [label('كود المنتج', 'Product Code')]: String(row.code ?? ''),
-      [label('كود المصنع', 'Factory Code')]: String(row.factory_code ?? ''),
       [label('اسم المنتج', 'Product Name')]: english ? row.en : row.ar,
       [label('الاسم بالعربية', 'Arabic name')]: row.ar,
       [label('الاسم بالإنجليزية', 'English name')]: row.en,
@@ -60,6 +59,10 @@ export async function downloadAdminExcel(tab: string, rows: any[], lang: 'ar' | 
       [label('الحد الأدنى', 'Minimum')]: row.min,
       [label('متوفر', 'Available')]: row.available ? 1 : 0,
       [label('السعر الأساسي', 'Base Price')]: row.price,
+      [label('كود المصنع', 'Factory Code')]: String(row.factory_code ?? ''),
+      [label('اسم المصنع', 'Factory Name')]: String(row.factory_name ?? ''),
+      [label('رقم التواصل للمصنع', 'Factory Phone')]: String(row.factory_phone ?? ''),
+      [label('عنوان المصنع', 'Factory Address')]: String(row.factory_address ?? ''),
     }));
   } else if (tab === 'merchants') {
     sheet = label('التجار', 'Traders');

@@ -10,7 +10,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from shop.fx import FxError, backfill_exchange_rates, parse_frankfurter, parse_frankfurter_series, publish_rates, refresh_exchange_rates
-from shop.models import Category, Currency, PriceList, Product, RateObservation, RateSnapshot, Trader, TraderCategoryDiscount
+from shop.models import Category, Currency, ExchangeRate, PriceList, Product, RateObservation, RateSnapshot, Trader, TraderCategoryDiscount
 from shop.pricing import quote_many
 
 
@@ -389,3 +389,24 @@ class TraderPricingTests(TestCase):
         line.refresh_from_db()
         self.assertEqual(line.unit_price, Decimal("12.92"))
         self.assertEqual(line.original_price, Decimal("100.00"))
+
+
+class ExchangeRateReorderApiTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(username="admin_fx_reorder", password="password123", is_staff=True)
+        self.client = APIClient()
+        self.client.force_authenticate(user=self.admin)
+        usd, _ = Currency.objects.get_or_create(code="USD", defaults={"name": "USD", "symbol": "$"})
+        cny, _ = Currency.objects.get_or_create(code="CNY", defaults={"name": "CNY", "symbol": "¥"})
+        ils, _ = Currency.objects.get_or_create(code="ILS", defaults={"name": "ILS", "symbol": "₪"})
+        self.r1 = ExchangeRate.objects.create(source=usd, target=cny, rate=Decimal("7.2"), sort_order=0)
+        self.r2 = ExchangeRate.objects.create(source=usd, target=ils, rate=Decimal("3.6"), sort_order=1)
+
+    def test_reorder_exchange_rates(self):
+        resp = self.client.post("/api/admin/exchange-rates/reorder/", {"ids": [self.r2.id, self.r1.id]}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.r1.refresh_from_db()
+        self.r2.refresh_from_db()
+        self.assertEqual(self.r2.sort_order, 0)
+        self.assertEqual(self.r1.sort_order, 1)
+

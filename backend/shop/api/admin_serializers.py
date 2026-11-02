@@ -18,6 +18,9 @@ class ProductWriteSerializer(serializers.Serializer):
     name_en = serializers.CharField(max_length=200, required=False)
     code = serializers.CharField(max_length=64, required=False, allow_blank=True)
     factory_code = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    factory_name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    factory_phone = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    factory_address = serializers.CharField(required=False, allow_blank=True)
     category_id = serializers.PrimaryKeyRelatedField(
         queryset=Category.objects.all(), source="category", required=False
     )
@@ -160,7 +163,10 @@ class PasswordSerializer(serializers.Serializer):
 class CurrencyWriteSerializer(serializers.Serializer):
     code = serializers.RegexField(r"^[A-Za-z]{3}$", required=False)
     name = serializers.CharField(max_length=80, required=False)
+    name_ar = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    name_en = serializers.CharField(max_length=80, required=False, allow_blank=True)
     symbol = serializers.CharField(max_length=8, required=False)
+    is_active = serializers.BooleanField(required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -236,12 +242,15 @@ class ExchangeRateWriteSerializer(serializers.Serializer):
     source = serializers.PrimaryKeyRelatedField(queryset=Currency.objects.all(), required=False)
     target = serializers.PrimaryKeyRelatedField(queryset=Currency.objects.all(), required=False)
     rate = serializers.DecimalField(max_digits=18, decimal_places=8, required=False)
+    mode = serializers.ChoiceField(choices=["auto", "manual"], required=False)
+    manual_rate = serializers.DecimalField(max_digits=18, decimal_places=8, required=False, allow_null=True)
     is_active = serializers.BooleanField(required=False)
+    sort_order = serializers.IntegerField(required=False, min_value=0)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if not self.partial:
-            for name in ("source", "target", "rate"):
+            for name in ("source", "target"):
                 self.fields[name].required = True
 
 
@@ -309,6 +318,9 @@ class FaqWriteSerializer(serializers.Serializer):
 def admin_product_payload(product):
     data = product_payload(product)
     data["is_archived"] = getattr(product, "is_archived", False)
+    data["factory_name"] = getattr(product, "factory_name", "") or ""
+    data["factory_phone"] = getattr(product, "factory_phone", "") or ""
+    data["factory_address"] = getattr(product, "factory_address", "") or ""
     data["base_price_ils"] = money(product.base_price_ils)
     data["base_price_usd"] = money(product.base_price_usd)
     data["base_currency"] = product.base_currency_id
@@ -339,7 +351,14 @@ def admin_product_payload(product):
 
 
 def currency_payload(currency):
-    return {"code": currency.code, "name": currency.name, "symbol": currency.symbol}
+    return {
+        "code": currency.code,
+        "name": currency.name,
+        "name_ar": getattr(currency, "name_ar", "") or currency.name,
+        "name_en": getattr(currency, "name_en", "") or currency.name,
+        "symbol": currency.symbol,
+        "is_active": getattr(currency, "is_active", True),
+    }
 
 
 def price_list_payload(price_list):
@@ -416,7 +435,10 @@ def exchange_rate_payload(rate):
         "source": rate.source_id,
         "target": rate.target_id,
         "rate": f"{rate.rate:.8f}",
+        "mode": getattr(rate, "mode", "auto") or "auto",
+        "manual_rate": f"{rate.manual_rate:.8f}" if getattr(rate, "manual_rate", None) is not None else None,
         "is_active": rate.is_active,
+        "sort_order": getattr(rate, "sort_order", 0) or 0,
         "updated_at": rate.updated_at.isoformat(),
     }
 

@@ -1,5 +1,6 @@
 from django.contrib.auth import logout
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
@@ -650,11 +651,36 @@ class AdminProductRuleDetailView(AdminAPIView):
 
 class AdminExchangeRateListView(AdminAPIView):
     def get(self, request):
-        rates = ExchangeRate.objects.select_related("source", "target")
+        from shop.fx import ensure_store_currencies
+
+        ensure_store_currencies()
+        rates = ExchangeRate.objects.select_related("source", "target").order_by("sort_order", "id")
         return Response([exchange_rate_payload(rate) for rate in rates])
 
     def post(self, request):
-        serializer = ExchangeRateWriteSerializer(data=request.data)
+        from decimal import Decimal, ROUND_HALF_UP
+        from shop.fx import current_snapshot, snapshot_rates, RATE_QUANTUM
+
+        data = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
+        source = data.get("source")
+        target = data.get("target")
+        mode = data.get("mode") or "auto"
+        manual_rate = data.get("manual_rate")
+        if source and target and source == target:
+            raise ValidationError({"target": ["Source and target currencies cannot be the same."]})
+        if "rate" not in data or not data["rate"]:
+            if mode == "manual" and manual_rate:
+                data["rate"] = manual_rate
+            else:
+                snapshot = current_snapshot()
+                rates = snapshot_rates(snapshot) or {}
+                rates_with_usd = {"USD": Decimal("1"), **rates}
+                if source in rates_with_usd and target in rates_with_usd:
+                    cross = (rates_with_usd[target] / rates_with_usd[source]).quantize(RATE_QUANTUM, rounding=ROUND_HALF_UP)
+                    data["rate"] = cross
+                else:
+                    data["rate"] = Decimal("1.00000000")
+        serializer = ExchangeRateWriteSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         rate = _saved(save_exchange_rate, serializer.validated_data)
         return Response(exchange_rate_payload(rate), status=201)
@@ -672,6 +698,18 @@ class AdminExchangeRateDetailView(AdminAPIView):
         rate = get_object_or_404(ExchangeRate, pk=rate_id)
         rate.delete()
         return Response(status=204)
+
+
+class AdminExchangeRateReorderView(AdminAPIView):
+    def post(self, request):
+        ids = request.data.get("ids", [])
+        if not isinstance(ids, list):
+            raise ValidationError({"ids": ["Must be a list of IDs."]})
+        with transaction.atomic():
+            for index, rate_id in enumerate(ids):
+                ExchangeRate.objects.filter(pk=rate_id).update(sort_order=index)
+        rates = ExchangeRate.objects.select_related("source", "target").order_by("sort_order", "id")
+        return Response([exchange_rate_payload(rate) for rate in rates])
 
 
 def _price_list(price_list_id):
@@ -721,9 +759,12 @@ class AdminFxSnapshotView(AdminAPIView):
 class AdminFxHistoryView(AdminAPIView):
     def get(self, request):
         from datetime import date
+        from decimal import Decimal, ROUND_HALF_UP
 
-        from shop.fx import FxError, observation_history
-        from shop.models import RateObservation
+        from shop.fx import FxError, ensure_store_currencies, observation_history
+        from shop.models import ExchangeRate, RateObservation
+
+        ensure_store_currencies()
 
         def parse_date(field):
             raw = request.query_params.get(field)
@@ -749,7 +790,39 @@ class AdminFxHistoryView(AdminAPIView):
             history = observation_history(start=start, end=end, exact=exact, page=page)
         except FxError as exc:
             raise ValidationError({"page": ["That page is outside the result set."]}) from exc
+
+        active_pairs = list(ExchangeRate.objects.filter(is_active=True).select_related("source", "target").order_by("sort_order", "id"))
+        pairs_payload = [
+            {
+                "id": p.id,
+                "source": p.source_id,
+                "target": p.target_id,
+                "key": f"{p.source_id}_{p.target_id}",
+                "label": f"{p.source_id} → {p.target_id}",
+                "mode": getattr(p, "mode", "auto") or "auto",
+                "rate": f"{p.rate:.8f}" if p.rate else None,
+                "manual_rate": f"{p.manual_rate:.8f}" if getattr(p, "manual_rate", None) is not None else None,
+                "is_active": p.is_active,
+            }
+            for p in active_pairs
+        ]
+
+        def row_rates(obs):
+            provider_rates = {"USD": Decimal("1"), "CNY": obs.cny_per_usd, "ILS": obs.ils_per_usd}
+            rates_map = {}
+            for p in active_pairs:
+                key = f"{p.source_id}_{p.target_id}"
+                if getattr(p, "mode", "auto") == "manual" and p.manual_rate is not None:
+                    rates_map[key] = f"{p.manual_rate:.8f}"
+                elif p.source_id in provider_rates and p.target_id in provider_rates:
+                    val = (provider_rates[p.target_id] / provider_rates[p.source_id]).quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
+                    rates_map[key] = f"{val:.8f}"
+                else:
+                    rates_map[key] = None
+            return rates_map
+
         return Response({
+            "pairs": pairs_payload,
             "count": history["count"],
             "page": history["page"],
             "page_size": history["page_size"],
@@ -759,6 +832,7 @@ class AdminFxHistoryView(AdminAPIView):
             "results": [
                 {
                     "date": row.provider_date.isoformat(),
+                    "rates": row_rates(row),
                     "usd_cny": f"{row.cny_per_usd:.8f}",
                     "usd_ils": f"{row.ils_per_usd:.8f}",
                     "provider": "Frankfurter" if row.provider == "frankfurter" else row.provider,
