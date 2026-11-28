@@ -12,6 +12,15 @@ from django.core.validators import validate_email
 from django.db import transaction
 
 MARKUP = re.compile(r"<\s*/?\s*[a-zA-Z!]|javascript\s*:", re.IGNORECASE)
+HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
+THEME_COLOR_DEFAULTS = {
+    "primary": "#b41f71",
+    "dark": "#2d2730",
+    "accent": "#9a6e36",
+    "background": "#ffffff",
+    "surface": "#f5f3ed",
+    "text": "#263238",
+}
 CTA_TARGETS = {"", "catalog", "portal", "whatsapp", "products", "contact", "traders", "export", "info"}
 NAV_LABELS = {
     "home_ar": "الرئيسية",
@@ -255,6 +264,20 @@ def clean_site_setting(setting):
             raise ValidationError({"nav_labels": "Unknown navigation label."})
         cleaned[key] = plain(value, "nav_labels", 80).strip()
     setting.nav_labels = cleaned
+    colors = setting.theme_colors or {}
+    if not isinstance(colors, dict):
+        raise ValidationError({"theme_colors": "Theme colors must be a map of known keys."})
+    cleaned_colors = {}
+    for key, value in colors.items():
+        if key not in THEME_COLOR_DEFAULTS:
+            raise ValidationError({"theme_colors": f"Unknown theme color key: {key}."})
+        val = str(value or "").strip().lower()
+        if not val:
+            continue
+        if not HEX_COLOR.match(val):
+            raise ValidationError({"theme_colors": f"Color '{key}' must be a valid 6-digit hex color (e.g. #b41f71)."})
+        cleaned_colors[key] = val
+    setting.theme_colors = cleaned_colors
 
 
 def _block_defaults(spec):
@@ -469,6 +492,7 @@ def content_payload(include_inactive_faqs=False):
             "place_en": setting.footer_place_en,
         },
         "nav": labels,
+        "theme": {**THEME_COLOR_DEFAULTS, **(setting.theme_colors or {})},
         "sections": sections,
         "pages": pages,
         "faqs": [

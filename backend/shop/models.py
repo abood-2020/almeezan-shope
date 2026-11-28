@@ -795,6 +795,7 @@ class SiteSetting(models.Model):
     footer_place_ar = models.CharField(max_length=80, default="فلسطين · العالم")
     footer_place_en = models.CharField(max_length=80, default="Palestine · Worldwide")
     nav_labels = models.JSONField(default=dict, blank=True)
+    theme_colors = models.JSONField(default=dict, blank=True)
     content_initialized = models.BooleanField(default=False)
     social_links_migrated = models.BooleanField(default=False)
 

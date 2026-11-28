@@ -111,3 +111,21 @@ class SocialLinkTests(TestCase):
         self.client.post("/api/auth/login/", {"username": "trader", "password": "demo123"}, format="json")
         trader = self.client.patch("/api/admin/settings/", {"social_links": []}, format="json")
         self.assertEqual(trader.status_code, 403)
+
+    def test_theme_colors_save_and_validation(self):
+        invalid = self.client.patch("/api/admin/settings/", {"theme_colors": {"primary": "red"}}, format="json")
+        self.assertEqual(invalid.status_code, 400)
+        unknown = self.client.patch("/api/admin/settings/", {"theme_colors": {"unknown": "#112233"}}, format="json")
+        self.assertEqual(unknown.status_code, 400)
+        saved = self.client.patch(
+            "/api/admin/settings/",
+            {"theme_colors": {"primary": "#1D4ED8", "dark": "#0F172A"}},
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(saved.data["theme"]["primary"], "#1d4ed8")
+        self.assertEqual(saved.data["theme"]["dark"], "#0f172a")
+        self.assertEqual(saved.data["theme"]["background"], "#ffffff")
+        public = self.client.get("/api/settings/")
+        self.assertEqual(public.status_code, 200)
+        self.assertEqual(public.data["theme"]["primary"], "#1d4ed8")

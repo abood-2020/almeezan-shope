@@ -1,19 +1,29 @@
 'use client';
 import {useEffect, useState} from 'react';
-import {ChevronDown, CircleHelp, Clapperboard, Phone, Plus, Store} from 'lucide-react';
+import {ChevronDown, CircleHelp, Clapperboard, Palette, Phone, Plus, RotateCcw, Store} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {api, apiError, resolveMedia} from './api';
-import type {FaqItem, HomeSection, SocialLink, StoreContent} from './store-content';
+import {applyStoreTheme, DEFAULT_STORE_THEME, THEME_PRESETS, type FaqItem, type HomeSection, type SocialLink, type StoreContent, type StoreTheme} from './store-content';
 
 type Props = {lang: 'ar' | 'en'; onSaved: (content: StoreContent) => void};
-type SectionId = 'brand' | 'home' | 'faq' | 'contact';
+type SectionId = 'brand' | 'theme' | 'home' | 'faq' | 'contact';
 type Translator = (ar: string, en: string) => string;
 
 const SECTIONS: {id: SectionId; ar: string; en: string; descAr: string; descEn: string; icon: typeof Store}[] = [
   {id: 'brand', ar: 'الهوية', en: 'Brand Identity', descAr: 'اسم المتجر والشعار', descEn: 'Store name and logo', icon: Store},
+  {id: 'theme', ar: 'الألوان والمظهر', en: 'Theme & Colors', descAr: 'تخصيص ألوان المتجر والهوية البصرية', descEn: 'Customize store colors and visual theme', icon: Palette},
   {id: 'home', ar: 'الصفحة الرئيسية', en: 'Homepage', descAr: 'فيديو الواجهة والعنوان', descEn: 'Hero video and heading', icon: Clapperboard},
   {id: 'faq', ar: 'الأسئلة الشائعة', en: 'Frequently Asked Questions', descAr: 'الأسئلة الظاهرة للتجار', descEn: 'Questions shown to traders', icon: CircleHelp},
   {id: 'contact', ar: 'التواصل', en: 'Contact', descAr: 'الهاتف وواتساب والعنوان', descEn: 'Phone, WhatsApp, and address', icon: Phone},
+];
+
+const THEME_FIELDS: {key: keyof StoreTheme; ar: string; en: string; hintAr: string; hintEn: string}[] = [
+  {key: 'primary', ar: 'اللون الرئيسي', en: 'Primary Color', hintAr: 'الأزرار الرئيسية، الأسعار، الأيقونات، التبويبات النشطة', hintEn: 'Primary buttons, prices, icons, active tabs'},
+  {key: 'dark', ar: 'اللون الداكن والفوتر', en: 'Dark & Footer Color', hintAr: 'الشريط العلوي، تذييل الصفحة، والعناوين', hintEn: 'Announcement bar, footer, and headings'},
+  {key: 'accent', ar: 'اللون الثانوي (التمييز)', en: 'Accent Color', hintAr: 'العناوين الفرعية والشارات المميزة', hintEn: 'Eyebrows and highlight badges'},
+  {key: 'background', ar: 'خلفية الصفحة', en: 'Page Background', hintAr: 'الخلفية الأساسية لصفحات المتجر', hintEn: 'Main store page background'},
+  {key: 'surface', ar: 'خلفية الواجهة والأقسام', en: 'Hero & Surface Tint', hintAr: 'خلفية البانر الرئيسي والأقسام الفاتحة', hintEn: 'Hero banner and light section surfaces'},
+  {key: 'text', ar: 'لون النصوص', en: 'Text Color', hintAr: 'لون النصوص والمحتوى الأساسي', hintEn: 'Primary body text color'},
 ];
 
 const emptyFaq = {question_ar: '', question_en: '', answer_ar: '', answer_en: ''};
@@ -51,8 +61,11 @@ export default function StoreSettings({lang, onSaved}: Props) {
   const hero = form.sections.find(section => section.key === 'hero');
   const savedHero = baseline.sections.find(section => section.key === 'hero');
   const patch = (recipe: (current: StoreContent) => StoreContent) => {setSaved(''); setForm(current => current ? recipe(current) : current);};
+  const theme: StoreTheme = {...DEFAULT_STORE_THEME, ...(form.theme || {})};
+  const savedTheme: StoreTheme = {...DEFAULT_STORE_THEME, ...(baseline.theme || {})};
   const dirty = {
     brand: ['name_ar', 'name_en', 'logo_alt_ar', 'logo_alt_en'].some(key => form.brand[key as keyof typeof form.brand] !== baseline.brand[key as keyof typeof baseline.brand]) || !!files.logo,
+    theme: JSON.stringify(theme) !== JSON.stringify(savedTheme),
     home: !!files.hero_video || !!files.hero_poster || form.hero.video_url !== baseline.hero.video_url || ['eyebrow_ar', 'eyebrow_en', 'title_ar', 'title_en', 'body_ar', 'body_en'].some(key => hero?.[key as keyof HomeSection] !== savedHero?.[key as keyof HomeSection]),
     faq: JSON.stringify(form.faqs) !== JSON.stringify(baseline.faqs) || Object.values(faqDraft).some(Boolean),
     contact: JSON.stringify(form.contact) !== JSON.stringify(baseline.contact) || JSON.stringify(form.social_links || []) !== JSON.stringify(baseline.social_links || []),
@@ -63,6 +76,7 @@ export default function StoreSettings({lang, onSaved}: Props) {
     setForm(current => {
       if (!current) return next;
       if (part === 'brand') return {...current, brand: next.brand};
+      if (part === 'theme') return {...current, theme: next.theme};
       if (part === 'home') {
         const savedSection = next.sections.find(section => section.key === 'hero');
         return {...current, hero: next.hero, sections: savedSection ? current.sections.map(section => section.key === 'hero' ? savedSection : section) : current.sections};
@@ -80,13 +94,35 @@ export default function StoreSettings({lang, onSaved}: Props) {
     setForm(current => {
       if (!current) return current;
       if (part === 'brand') return {...current, brand: baseline.brand};
+      if (part === 'theme') return {...current, theme: savedTheme};
       if (part === 'home') return {...current, hero: baseline.hero, sections: current.sections.map(section => section.key === 'hero' ? (savedHero || section) : section)};
       if (part === 'faq') return {...current, faqs: baseline.faqs};
       return {...current, contact: baseline.contact, company_whatsapp_number: baseline.company_whatsapp_number, social_links: baseline.social_links || []};
     });
     if (part === 'brand') setFiles(current => {const next = {...current}; delete next.logo; return next;});
+    if (part === 'theme') applyStoreTheme(savedTheme, false);
     if (part === 'home') setFiles(current => {const next = {...current}; delete next.hero_video; delete next.hero_poster; return next;});
     if (part === 'faq') {setFaqDraft(emptyFaq); setAdding(false); setEditingId(null);}
+  };
+
+  const updateTheme = (next: StoreTheme) => {
+    patch(current => ({...current, theme: next}));
+    applyStoreTheme(next, false);
+  };
+
+  const saveTheme = async () => {
+    const entries = Object.entries(theme) as [keyof StoreTheme, string][];
+    if (entries.some(([, val]) => !/^#[0-9a-fA-F]{6}$/.test(val.trim()))) {
+      setError(t('يجب أن يكون كل لون بصيغة HEX صحيحة من 6 خانات (مثال #b41f71)', 'Every color must be a valid 6-digit hex code (e.g. #b41f71)'));
+      return;
+    }
+    setBusy(true); setError(''); setSaved('');
+    const normalized = Object.fromEntries(entries.map(([k, v]) => [k, v.trim().toLowerCase()])) as StoreTheme;
+    const result = await api<StoreContent>('/api/admin/settings/', {method: 'PATCH', body: JSON.stringify({theme_colors: normalized})});
+    setBusy(false);
+    if (!result.ok) {setError(apiError(result.data, t('تعذر حفظ الألوان', 'Could not save colors'))); return;}
+    applyStoreTheme(result.data.theme || normalized, true);
+    remember(result.data, 'theme');
   };
 
   const saveBrand = async () => {
@@ -179,6 +215,55 @@ export default function StoreSettings({lang, onSaved}: Props) {
                 </div>
                 <label>{t('شعار المتجر', 'Store logo')}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={e => {const file = e.target.files?.[0]; if (file) setFiles(current => ({...current, logo: file}));}}/><Preview file={files.logo} saved={form.brand.logo} alt={en ? form.brand.logo_alt_en : form.brand.logo_alt_ar}/></label>
                 <Actions t={t} busy={busy} onSave={() => void saveBrand()} onCancel={() => cancel('brand')}/>
+              </div>}
+              {section.id === 'theme' && <div className="store-form">
+                <div className="theme-presets-block">
+                  <div className="theme-presets-head">
+                    <strong>{t('قوالب جاهزة', 'Ready Color Presets')}</strong>
+                    <Button type="button" className="btn light" onClick={() => updateTheme({...DEFAULT_STORE_THEME})}><RotateCcw size={14}/>{t('استعادة الافتراضي', 'Reset to default')}</Button>
+                  </div>
+                  <div className="theme-presets">
+                    {THEME_PRESETS.map(preset => {
+                      const active = JSON.stringify(theme) === JSON.stringify(preset.colors);
+                      return <button key={preset.id} type="button" className={active ? 'theme-preset-btn active' : 'theme-preset-btn'} onClick={() => updateTheme({...preset.colors})}>
+                        <span className="theme-swatches" aria-hidden="true">
+                          <i style={{background: preset.colors.primary}}/>
+                          <i style={{background: preset.colors.dark}}/>
+                          <i style={{background: preset.colors.accent}}/>
+                          <i style={{background: preset.colors.surface}}/>
+                        </span>
+                        <span>{t(preset.ar, preset.en)}</span>
+                      </button>;
+                    })}
+                  </div>
+                </div>
+                <div className="theme-color-grid">
+                  {THEME_FIELDS.map(field => <div key={field.key} className="theme-color-card">
+                    <div className="theme-color-meta">
+                      <strong>{t(field.ar, field.en)}</strong>
+                      <small>{t(field.hintAr, field.hintEn)}</small>
+                    </div>
+                    <div className="theme-color-inputs">
+                      <input type="color" aria-label={t(field.ar, field.en)} value={/^#[0-9a-fA-F]{6}$/.test(theme[field.key]) ? theme[field.key] : DEFAULT_STORE_THEME[field.key]} onChange={e => updateTheme({...theme, [field.key]: e.target.value})}/>
+                      <input dir="ltr" maxLength={7} value={theme[field.key]} onChange={e => {const v = e.target.value; patch(current => ({...current, theme: {...theme, [field.key]: v}})); if (/^#[0-9a-fA-F]{6}$/.test(v)) applyStoreTheme({...theme, [field.key]: v}, false);}}/>
+                    </div>
+                  </div>)}
+                </div>
+                <div className="theme-live-preview" style={{background: theme.background, color: theme.text}}>
+                  <div className="theme-preview-bar" style={{background: theme.dark}}>
+                    <span>{en ? form.brand.name_en : form.brand.name_ar}</span>
+                    <small>{t('معاينة حية للألوان', 'Live color preview')}</small>
+                  </div>
+                  <div className="theme-preview-hero" style={{background: theme.surface}}>
+                    <span style={{color: theme.accent}}>{t('تشكيلة الجملة', 'WHOLESALE COLLECTION')}</span>
+                    <strong style={{color: theme.dark}}>{t('عنوان رئيسي بلون', 'Main heading with')} <em style={{color: theme.primary, fontStyle: 'normal'}}>{t('مميز', 'highlight')}</em></strong>
+                    <div className="theme-preview-actions">
+                      <span className="theme-preview-btn" style={{background: theme.primary}}>{t('زر رئيسي', 'Primary Button')}</span>
+                      <span className="theme-preview-price" style={{color: theme.primary}}>$24.00</span>
+                    </div>
+                  </div>
+                </div>
+                <Actions t={t} busy={busy} onSave={() => void saveTheme()} onCancel={() => cancel('theme')}/>
               </div>}
               {section.id === 'home' && <div className="store-form">
                 <label>{t('رابط فيديو مباشر', 'Direct video URL')}<input dir="ltr" value={form.hero.video_url} onChange={e => patch(current => ({...current, hero: {...current.hero, video_url: e.target.value}}))} placeholder="https://…/video.mp4"/></label>

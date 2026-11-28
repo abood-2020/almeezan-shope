@@ -304,6 +304,7 @@ class SettingsWriteSerializer(serializers.Serializer):
     footer_place_ar = serializers.CharField(required=False, allow_blank=True, max_length=80)
     footer_place_en = serializers.CharField(required=False, allow_blank=True, max_length=80)
     nav_labels = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=80), required=False)
+    theme_colors = serializers.DictField(child=serializers.CharField(allow_blank=True, max_length=16), required=False)
 
 
 class FaqWriteSerializer(serializers.Serializer):

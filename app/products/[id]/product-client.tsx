@@ -14,7 +14,8 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import {toast} from 'sonner';
-import {getApiBase} from '@/app/api';
+import {api,getApiBase} from '@/app/api';
+import {applyStoreTheme,loadCachedStoreTheme,type StoreContent} from '@/app/store-content';
 
 type DisplayCurrency = 'USD' | 'ILS' | 'CNY';
 
@@ -80,6 +81,11 @@ export default function ProductDetailClient({
     } catch {
       // fallback
     }
+    const cachedTheme = loadCachedStoreTheme();
+    if (cachedTheme) applyStoreTheme(cachedTheme, false);
+    void api<StoreContent>('/api/settings/').then(res => {
+      if (res.ok && res.data?.theme) applyStoreTheme(res.data.theme);
+    });
   }, []);
 
   useEffect(() => {
